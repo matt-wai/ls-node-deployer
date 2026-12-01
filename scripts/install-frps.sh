@@ -1,9 +1,13 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
-# 🐳 frps installer - auto-detect arch, download latest, servicize
+# 🐳 frps installer - auto-detect arch, download pinned frp release (verified SHA-256), servicize
 
 FRPS_PORT="${FRPS_PORT:-6819}"
+FRP_VERSION="${FRP_VERSION:-0.72.0}"
+FRP_VERSION="${FRP_VERSION#v}"
+FRP_SHA256_AMD64="daf719b32ca2778770bb92955e231a07414d754378b9af328aa2642862479804"
+FRP_SHA256_ARM64="02180b857480302fd934e9ddbd50fe2f73229f99062f88756abc6de9df5e95cf"
 INSTALL_DIR="/opt/frps"
 CONFIG_FILE="/etc/frps/frps.toml"
 
@@ -18,8 +22,8 @@ warn() { echo -e "${YELLOW}[frps]${NC} $1"; }
 err() { echo -e "${RED}[frps]${NC} $1" >&2; }
 
 # Check for token
-if [ -z "$FRPS_TOKEN" ]; then
-    read -p "Enter frps token: " FRPS_TOKEN
+if [ -z "${FRPS_TOKEN:-}" ]; then
+    read -r -p "Enter frps token: " FRPS_TOKEN
     if [ -z "$FRPS_TOKEN" ]; then
         err "Token is required!"
         exit 1
@@ -28,7 +32,8 @@ fi
 
 # Detect architecture
 detect_arch() {
-    local arch=$(uname -m)
+    local arch
+    arch=$(uname -m)
     case $arch in
         x86_64|amd64) echo "amd64" ;;
         aarch64|arm64) echo "arm64" ;;
@@ -41,25 +46,42 @@ detect_arch() {
 ARCH=$(detect_arch)
 log "Detected architecture: $ARCH"
 
-# Get latest version
-log "Fetching latest frp release..."
-LATEST_URL=$(curl -sI https://github.com/fatedier/frp/releases/latest | grep -i "location:" | sed 's/.*tag\/\(.*\)\r/\1/')
-VERSION=$(echo "$LATEST_URL" | tr -d '[:space:]')
-log "Latest version: $VERSION"
+# Resolve expected archive SHA-256 (fail closed on unknown version/arch unless FRP_SHA256 is explicitly provided)
+if [ -n "${FRP_SHA256:-}" ]; then
+    EXPECTED_SHA256="$FRP_SHA256"
+elif [ "$FRP_VERSION" = "0.72.0" ]; then
+    case "$ARCH" in
+        amd64) EXPECTED_SHA256="$FRP_SHA256_AMD64" ;;
+        arm64) EXPECTED_SHA256="$FRP_SHA256_ARM64" ;;
+        *)
+            err "No pinned SHA-256 for frp v${FRP_VERSION} on architecture '$ARCH'; set FRP_SHA256 explicitly."
+            exit 1
+            ;;
+    esac
+else
+    err "FRP_SHA256 is required when overriding FRP_VERSION (pinned default is 0.72.0)."
+    exit 1
+fi
 
-# Download
-DOWNLOAD_URL="https://github.com/fatedier/frp/releases/download/${VERSION}/frp_${VERSION#v}_linux_${ARCH}.tar.gz"
+VERSION="v${FRP_VERSION}"
+log "Using pinned frp version: $VERSION"
+
+# Download & verify SHA-256
+DOWNLOAD_URL="https://github.com/fatedier/frp/releases/download/${VERSION}/frp_${FRP_VERSION}_linux_${ARCH}.tar.gz"
 log "Downloading from: $DOWNLOAD_URL"
 
 TMP_DIR=$(mktemp -d)
+trap 'rm -rf "$TMP_DIR"' EXIT
 cd "$TMP_DIR"
-curl -sL "$DOWNLOAD_URL" -o frp.tar.gz
+curl -fsSL "$DOWNLOAD_URL" -o frp.tar.gz
+log "Verifying SHA-256 checksum..."
+echo "${EXPECTED_SHA256}  frp.tar.gz" | sha256sum -c -
 tar -xzf frp.tar.gz
 
 # Install
 log "Installing frps..."
 sudo mkdir -p "$INSTALL_DIR" /etc/frps
-sudo cp frp_*/frps "$INSTALL_DIR/"
+sudo cp "frp_${FRP_VERSION}_linux_${ARCH}/frps" "$INSTALL_DIR/"
 sudo chmod +x "$INSTALL_DIR/frps"
 
 # Create config
