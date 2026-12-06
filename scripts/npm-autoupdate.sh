@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# 🐳 Nginx Proxy Manager auto-updater
-#
-# Resolves the target NPM image tag from Docker Hub, pins it into the compose
-# file, redeploys, and verifies the public TLS surface. Rolls back the image
-# tag AND the /data + /etc/letsencrypt volumes if verification fails, because
-# NPM's SQLite migrations are one-way.
-#
-# Usage: npm-autoupdate.sh [--dry-run] [--force] [--tag X.Y.Z]
 
 set -euo pipefail
 
@@ -15,7 +7,6 @@ CONF="${NPM_AUTOUPDATE_CONF:-/etc/npm-autoupdate.conf}"
 NPM_DIR="/home/ubuntu/nginx-proxy-manager"
 CONTAINER="nginx-proxy-manager"
 IMAGE_REPO="jc21/nginx-proxy-manager"
-# 0 = newest release, 1 = one behind, 2 = two behind.
 TAG_OFFSET=0
 HEALTH_HOSTS="api.orion.aliasintelligence.com drx.scout.aliasintelligence.com api.deployer.aliasintelligence.com nginx.scout.aliasintelligence.com"
 BACKUP_DIR="/var/backups/npm"
@@ -54,7 +45,6 @@ mkdir -p "$BACKUP_DIR" "$STATE_DIR"
 
 dc() { (cd "$NPM_DIR" && $DC "$@"); }
 
-# --- tag resolution -------------------------------------------------------
 
 resolve_target_tag() {
     python3 - "$IMAGE_REPO" "$TAG_OFFSET" <<'PY'
@@ -88,12 +78,9 @@ set_tag() {
     sudo sed -i "s|\(^[[:space:]]*image:[[:space:]]*\).*|\1'${IMAGE_REPO}:$1'|" "$COMPOSE"
 }
 
-# --- health probing -------------------------------------------------------
 
-# Emits "host<TAB>code" per line. 000 means TLS/connection failure.
 probe_hosts() {
     for h in $HEALTH_HOSTS; do
-        # curl still emits %{http_code} (000) on failure, so don't append a second value.
         code=$(curl -o /dev/null -sS --max-time 15 -w '%{http_code}' "https://$h/" 2>/dev/null || true)
         [ -n "$code" ] || code=000
         printf '%s\t%s\n' "$h" "$code"
@@ -115,9 +102,6 @@ wait_container_healthy() {
     return 1
 }
 
-# A host regresses if it answered before the change but stopped answering after.
-# Absolute status codes are not asserted: some upstreams behind frps return 502
-# independently of this box.
 compare_health() {
     local before="$1" after="$2" regressions=0
     while IFS=$'\t' read -r host pre; do
@@ -132,7 +116,6 @@ compare_health() {
     [ "$regressions" -eq 0 ]
 }
 
-# --- backup / rollback ----------------------------------------------------
 
 backup() {
     local archive="$BACKUP_DIR/npm-$1-$(date -u +%Y%m%d-%H%M%S).tar.gz"
@@ -180,7 +163,6 @@ container_openssl() {
     sudo docker exec "$CONTAINER" openssl version 2>/dev/null | head -1 || echo unknown
 }
 
-# --- main -----------------------------------------------------------------
 
 CUR=$(current_tag)
 [ -n "$CUR" ] || die "could not parse current image tag from $COMPOSE"

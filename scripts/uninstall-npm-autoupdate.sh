@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# 🐳 Remove the weekly Nginx Proxy Manager auto-updater.
-#
-# Leaves the container on whatever tag is currently pinned in the compose file,
-# and keeps backups in /var/backups/npm. Pass --purge to drop config + backups.
 
 set -euo pipefail
 

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 🐳 Install the weekly Nginx Proxy Manager auto-updater (idempotent).
 
 set -euo pipefail
 
