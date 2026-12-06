@@ -1,7 +1,6 @@
 #!/bin/bash
 set -e
 
-# 🐳 Swap file setup
 
 SWAP_SIZE="${SWAP_SIZE:-4G}"
 

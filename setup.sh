@@ -1,11 +1,9 @@
 #!/bin/bash
 set -e
 
-# 🐳 Lightsail Node Deployer - frps + Nginx Proxy Manager
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -48,14 +46,12 @@ EOF
     exit 0
 }
 
-# Defaults
 SKIP_FRPS=false
 SKIP_NPM=false
 SKIP_SWAP=false
 export FRPS_PORT="${FRPS_PORT:-6819}"
 export SWAP_SIZE="${SWAP_SIZE:-4G}"
 
-# Parse args
 while [[ $# -gt 0 ]]; do
     case $1 in
         --frps-token) export FRPS_TOKEN="$2"; shift 2 ;;
@@ -73,11 +69,9 @@ done
 
 log "🐳 Starting Lightsail Node Deployer..."
 
-# Update system
 log "Updating system packages..."
 sudo apt-get update -qq
 
-# Setup swap
 if [ "$SKIP_SWAP" = false ]; then
     log "Setting up ${SWAP_SIZE} swap..."
     bash "$SCRIPT_DIR/scripts/setup-swap.sh"
@@ -85,7 +79,6 @@ else
     log "Skipping swap setup"
 fi
 
-# Install frps
 if [ "$SKIP_FRPS" = false ]; then
     log "Installing frps..."
     bash "$SCRIPT_DIR/scripts/install-frps.sh"
@@ -93,7 +86,6 @@ else
     log "Skipping frps installation"
 fi
 
-# Install NPM
 if [ "$SKIP_NPM" = false ]; then
     log "Installing Nginx Proxy Manager..."
     bash "$SCRIPT_DIR/scripts/install-npm.sh"
